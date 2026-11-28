@@ -414,6 +414,25 @@ jobs:
           pip3 install requests argparse
           BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./rustdesk/
 
+      - name: Embed and Sign InTimeDesk payload binaries with In Time Technology Certificate
+        if: env.UPLOAD_ARTIFACT == 'true'
+        shell: powershell
+        run: |
+          Copy-Item -Path "./res/InTimeTechnology-RootCA.cer" -Destination "./rustdesk/InTimeTechnology-RootCA.cer" -Force
+          certutil -addstore -f "Root" "./res/InTimeTechnology-RootCA.cer"
+          certutil -addstore -f "TrustedPublisher" "./res/InTimeTechnology-RootCA.cer"
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          if ($signtool -and (Test-Path "./res/InTimeTechnology-CodeSigning.pfx")) {
+            Get-ChildItem ./rustdesk -Recurse -File |
+              Where-Object { $_.Extension -eq '.exe' -or ($_.Extension -eq '.dll' -and $_.FullName -notmatch 'RustDeskPrinterDriver|usbmmidd_v2') } |
+              ForEach-Object {
+                & $signtool.FullName sign /f "./res/InTimeTechnology-CodeSigning.pfx" /p "InTimeTech2026!CodeSign" /fd sha256 /tr "http://timestamp.digicert.com" /td sha256 $_.FullName
+                if ($LASTEXITCODE -ne 0) {
+                  & $signtool.FullName sign /f "./res/InTimeTechnology-CodeSigning.pfx" /p "InTimeTech2026!CodeSign" /fd sha256 $_.FullName
+                }
+              }
+          }
+
       - name: Verify Windows Flutter version
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true'
         shell: powershell
@@ -549,6 +568,22 @@ jobs:
         shell: bash
         run: |
           BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput
+
+      - name: Sign InTimeDesk and InTimeDesk-SOS output packages with In Time Technology Certificate
+        if: env.UPLOAD_ARTIFACT == 'true'
+        shell: powershell
+        run: |
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          if ($signtool -and (Test-Path "./res/InTimeTechnology-CodeSigning.pfx")) {
+            Get-ChildItem ./SignOutput -File |
+              Where-Object { $_.Extension -in @('.exe', '.msi') } |
+              ForEach-Object {
+                & $signtool.FullName sign /f "./res/InTimeTechnology-CodeSigning.pfx" /p "InTimeTech2026!CodeSign" /fd sha256 /tr "http://timestamp.digicert.com" /td sha256 $_.FullName
+                if ($LASTEXITCODE -ne 0) {
+                  & $signtool.FullName sign /f "./res/InTimeTechnology-CodeSigning.pfx" /p "InTimeTech2026!CodeSign" /fd sha256 $_.FullName
+                }
+              }
+          }
 
       - name: Upload InTimeDesk SOS Windows EXE
         if: env.UPLOAD_ARTIFACT == 'true'
@@ -793,7 +828,23 @@ jobs:
         if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
         shell: bash
         run: |
-          BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput/
+          BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput
+
+      - name: Sign InTimeDesk and InTimeDesk-SOS output packages with In Time Technology Certificate
+        if: env.UPLOAD_ARTIFACT == 'true'
+        shell: powershell
+        run: |
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          if ($signtool -and (Test-Path "./res/InTimeTechnology-CodeSigning.pfx")) {
+            Get-ChildItem ./SignOutput -File |
+              Where-Object { $_.Extension -in @('.exe', '.msi') } |
+              ForEach-Object {
+                & $signtool.FullName sign /f "./res/InTimeTechnology-CodeSigning.pfx" /p "InTimeTech2026!CodeSign" /fd sha256 /tr "http://timestamp.digicert.com" /td sha256 $_.FullName
+                if ($LASTEXITCODE -ne 0) {
+                  & $signtool.FullName sign /f "./res/InTimeTechnology-CodeSigning.pfx" /p "InTimeTech2026!CodeSign" /fd sha256 $_.FullName
+                }
+              }
+          }/
 
       - name: Upload signed Windows Sciter EXE
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.SIGN_BASE_URL != '-2'

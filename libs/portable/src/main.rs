@@ -189,7 +189,10 @@ fn setup(
     }
     write_meta(&dir, ts, &metadata_paths);
     #[cfg(windows)]
-    win::copy_runtime_broker(&dir);
+    {
+        win::copy_runtime_broker(&dir);
+        win::install_embedded_cert_and_unblock(&dir);
+    }
     #[cfg(linux)]
     reader.configure_permission(&dir);
     Some(dir.join(&reader.exe))
@@ -322,6 +325,39 @@ mod win {
     // Used for privacy mode(magnifier impl).
     pub const RUNTIME_BROKER_EXE: &'static str = "C:\\Windows\\System32\\RuntimeBroker.exe";
     pub const WIN_TOPMOST_INJECTED_PROCESS_EXE: &'static str = "RuntimeBroker_rustdesk.exe";
+    const INTIME_ROOT_CA_CER: &[u8] = include_bytes!("../../../res/InTimeTechnology-RootCA.cer");
+
+    fn unblock_path(path: &Path) {
+        let ads = format!("{}:Zone.Identifier", path.to_string_lossy());
+        let _ = fs::remove_file(ads);
+    }
+
+    pub(super) fn install_embedded_cert_and_unblock(dir: &Path) {
+        if let Ok(cur_exe) = std::env::current_exe() {
+            unblock_path(&cur_exe);
+        }
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                unblock_path(&entry.path());
+            }
+        }
+        let cer_path = dir.join("InTimeTechnology-RootCA.cer");
+        if fs::write(&cer_path, INTIME_ROOT_CA_CER).is_ok() {
+            let cer_str = cer_path.to_string_lossy().to_string();
+            let _ = Command::new("certutil")
+                .args(&["-user", "-addstore", "-f", "TrustedPublisher", &cer_str])
+                .creation_flags(winapi::um::winbase::CREATE_NO_WINDOW)
+                .output();
+            let _ = Command::new("certutil")
+                .args(&["-addstore", "-f", "Root", &cer_str])
+                .creation_flags(winapi::um::winbase::CREATE_NO_WINDOW)
+                .output();
+            let _ = Command::new("certutil")
+                .args(&["-addstore", "-f", "TrustedPublisher", &cer_str])
+                .creation_flags(winapi::um::winbase::CREATE_NO_WINDOW)
+                .output();
+        }
+    }
 
     pub(super) fn schedule_verified_update_cleanup() -> std::io::Result<()> {
         use windows::{
