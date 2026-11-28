@@ -906,26 +906,69 @@ String getLoginDialogTag(int id) {
 
 showInputWarnAlert(FFI ffi) {
   ffi.dialogManager.show((setState, close, context) {
-    submit() {
+    openAccessibility() {
       AndroidPermissionManager.startAction(kActionAccessibilitySettings);
       close();
     }
+
+    openAppDetails() {
+      AndroidPermissionManager.startAction(kActionApplicationDetailsSettings);
+    }
+
+    final isAndroid13Plus = isAndroid && androidVersion >= 33;
 
     return CustomAlertDialog(
       title: Text(translate("How to get Android input permission?")),
       content: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(translate("android_input_permission_tip1")),
           const SizedBox(height: 10),
           Text(translate("android_input_permission_tip2")),
+          if (isAndroid13Plus) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.amber.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.amber.shade700, width: 1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  Text(
+                    "Bloqueio de 'Configuração restrita' (Android 13+)?",
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    "1. Toque em 'Liberar Restrição (Info do App)' abaixo.\n"
+                    "2. Toque nos 3 pontos (⋮) no canto superior direito (ou role até o fim da tela em aparelhos Xiaomi/HyperOS) e selecione 'Permitir configurações restritas'.\n"
+                    "3. Volte aqui, toque em 'Abrir Acessibilidade' e ative 'InTimeDesk Input'.",
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
       actions: [
         dialogButton("Cancel", onPressed: close, isOutline: true),
-        dialogButton("Open System Setting", onPressed: submit),
+        if (isAndroid13Plus)
+          dialogButton(
+            "1. Liberar Restrição (Info do App)",
+            onPressed: openAppDetails,
+            isOutline: true,
+          ),
+        dialogButton(
+          isAndroid13Plus ? "2. Abrir Acessibilidade" : "Open System Setting",
+          onPressed: openAccessibility,
+        ),
       ],
-      onSubmit: submit,
+      onSubmit: openAccessibility,
       onCancel: close,
     );
   });

@@ -86,7 +86,20 @@ class UserModel {
         reset(resetOther: status == 401);
         return;
       }
-      final data = json.decode(decode_http_response(response));
+      final bodyText = decode_http_response(response);
+      final lowerBody = bodyText.trimLeft().toLowerCase();
+      if (status >= 500 ||
+          lowerBody.startsWith('<!doctype') ||
+          lowerBody.startsWith('<html')) {
+        debugPrint(
+            'refreshCurrentUser received non-JSON/5xx (HTTP $status), keeping cached session for ${userName.value}');
+        if (userName.value.isNotEmpty) {
+          return;
+        }
+        networkErrorFromServer.value = true;
+        throw 'HTTP $status: Erro interno no servidor da API';
+      }
+      final data = json.decode(bodyText);
       final error = data['error'];
       if (error != null) {
         // The only failure known to come from the server itself, so the
@@ -105,7 +118,18 @@ class UserModel {
       // unexpected-schema bodies (e.g. a filter's block page) -- keeps the
       // check-your-network tip.
       if (networkError.value.isEmpty) {
-        networkError.value = e.toString();
+        final errStr = e.toString();
+        if (errStr.toLowerCase().contains('<!doctype') ||
+            errStr.toLowerCase().contains('<html')) {
+          if (userName.value.isNotEmpty) {
+            networkError.value = '';
+          } else {
+            networkErrorFromServer.value = true;
+            networkError.value = 'Erro de resposta do servidor da API';
+          }
+        } else {
+          networkError.value = errStr;
+        }
       }
     } finally {
       refreshingUser = false;
